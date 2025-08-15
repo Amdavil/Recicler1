@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ciclo Urbano 🏃‍♂️♻️</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f8ff;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+        h1 {
+            color: #2c5b32;
+        }
+        #gameCanvas {
+            background-color: #87ceeb; /* Un cielo azul claro */
+            border: 5px solid #333;
+            border-bottom: 10px solid #6b6b6b; /* El asfalto */
+            cursor: pointer;
+        }
+        #ui {
+            font-size: 24px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        p {
+            margin-top: 15px;
+            color: #555;
+        }
+        /* Estilo para el mensaje de "Game Over" */
+        #gameOverScreen {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0; left: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            display: none; /* Oculto por defecto */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        #gameOverScreen h2 {
+            font-size: 40px;
+            margin: 0;
+        }
+        #gameOverScreen p {
+            font-size: 24px;
+            color: white;
+        }
+        #gameOverScreen button {
+            font-size: 20px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+            background-color: #4CAF50;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Ciclo Urbano 🏃‍♂️♻️</h1>
+    <div id="ui">Puntuación: <span id="score">0</span></div>
+    <canvas id="gameCanvas" width="360" height="640"></canvas>
+    <p>Usa las <strong>flechas izquierda (←) y derecha (→)</strong> para moverte.</p>
+    <p>Recoge 🥫 y 🍾. ¡Evita la basura 🗑️!</p>
+
+    <div id="gameOverScreen">
+        <h2>JUEGO TERMINADO</h2>
+        <p>Puntuación Final: <span id="finalScore">0</span></p>
+        <button onclick="location.reload()">Jugar de Nuevo</button>
+    </div>
+
+<script>
+    // --- CONFIGURACIÓN INICIAL ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScoreElement = document.getElementById('finalScore');
+
+    // --- VARIABLES DEL JUEGO ---
+    let score = 0;
+    let gameOver = false;
+    let gameFrame = 0; // Contador para controlar la aparición de objetos
+    let gameSpeed = 4; // Velocidad inicial de caída de los objetos
+
+    // --- JUGADOR ---
+    const player = {
+        emoji: '🏃‍♂️',
+        width: 50, // Ancho para la detección de colisión
+        height: 50, // Alto para la detección de colisión
+        lane: 1, // Carril actual (0=izq, 1=cen, 2=der)
+        x: canvas.width / 2, // Posición X (el emoji se centra aquí)
+        y: canvas.height - 80,
+        size: 50 // Tamaño del font para el emoji
+    };
+
+    // --- OBJETOS (RECICLABLES Y OBSTÁCULOS) ---
+    const items = [];
+    const itemTypes = {
+        can: { emoji: '🥫', points: 15, size: 40 },
+        bottle: { emoji: '🍾', points: 10, size: 40 },
+        trash: { emoji: '🗑️', points: -25, size: 40 }
+    };
+
+    const lanes = [
+        canvas.width * 0.25, // Carril izquierdo
+        canvas.width * 0.50, // Carril central
+        canvas.width * 0.75  // Carril derecho
+    ];
+
+    // --- CONTROLES ---
+    window.addEventListener('keydown', function(e) {
+        if (gameOver) return;
+        if (e.key === 'ArrowLeft' && player.lane > 0) {
+            player.lane--;
+        }
+        if (e.key === 'ArrowRight' && player.lane < 2) {
+            player.lane++;
+        }
+    });
+
+    // --- FUNCIONES DE DIBUJO ---
+    function drawPlayer() {
+        ctx.font = `${player.size}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.fillText(player.emoji, player.x, player.y + player.height); // Ajuste vertical para que se vea bien
+    }
+
+    function drawItems() {
+        items.forEach(item => {
+            const type = itemTypes[item.type];
+            ctx.font = `${type.size}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillText(type.emoji, item.x, item.y);
+        });
+    }
+    
+    // --- LÓGICA DEL JUEGO ---
+    function handleItems() {
+        // Generar nuevos objetos
+        if (gameFrame % 60 === 0) { // Reducimos el tiempo de aparición para más acción
+            const randomLane = Math.floor(Math.random() * 3);
+            const itemKeys = Object.keys(itemTypes);
+            const randomType = itemKeys[Math.floor(Math.random() * itemKeys.length)];
+
+            items.push({
+                x: lanes[randomLane],
+                y: -30,
+                type: randomType
+            });
+        }
+
+        // Mover y comprobar colisiones
+        for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i];
+            const type = itemTypes[item.type];
+            item.y += gameSpeed;
+
+            if (item.y > canvas.height + type.size) {
+                items.splice(i, 1);
+                continue;
+            }
+
+            // Detección de colisión (caja contra caja, simplificada)
+            const playerLeft = player.x - player.width / 2;
+            const playerRight = player.x + player.width / 2;
+            const playerTop = player.y;
+            const playerBottom = player.y + player.height;
+            
+            const itemLeft = item.x - type.size / 2;
+            const itemRight = item.x + type.size / 2;
+            const itemTop = item.y - type.size;
+            const itemBottom = item.y;
+
+            if (playerLeft < itemRight && playerRight > itemLeft && playerTop < itemBottom && playerBottom > itemTop) {
+                score += type.points;
+                if (score < 0) score = 0; // Evita puntuaciones negativas visibles
+                scoreElement.textContent = score;
+
+                // Aumentar velocidad cada 100 puntos
+                if (Math.floor(score / 100) > Math.floor((score - type.points) / 100)) {
+                    gameSpeed += 0.5;
+                }
+
+                if(type.points < 0){
+                   if(score <= 0) { // Condición de fin de juego mejorada
+                       gameOver = true;
+                   }
+                }
+                items.splice(i, 1);
+            }
+        }
+    }
+
+    function updatePlayerPosition() {
+        const targetX = lanes[player.lane];
+        player.x += (targetX - player.x) * 0.2; // Movimiento suave
+    }
+    
+    function showGameOver() {
+        finalScoreElement.textContent = score;
+        gameOverScreen.style.display = 'flex';
+    }
+    
+    // --- BUCLE PRINCIPAL DEL JUEGO ---
+    function animate() {
+        if (gameOver) {
+            showGameOver();
+            return;
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        updatePlayerPosition();
+        drawPlayer();
+        
+        handleItems();
+        drawItems();
+
+        gameFrame++;
+        requestAnimationFrame(animate);
+    }
+
+    // Iniciar el juego
+    animate();
+
+</script>
+</body>
+</html>
